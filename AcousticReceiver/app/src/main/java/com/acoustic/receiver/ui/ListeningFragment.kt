@@ -211,17 +211,20 @@ class ListeningFragment : Fragment() {
         val userId = sessionManager.userId.orEmpty()
         lifecycleScope.launch {
             try {
-                // Ensure device public key is registered on the backend before submitting attendance
+                // Ensure device public key is registered on the backend before submitting attendance.
+                // Always use overwrite=true so reinstalled apps sync their new Keystore key.
                 if (!sessionManager.hasRegisteredKey) {
-                    android.util.Log.i("ListeningFragment", "Pre-flight key registration for $userId...")
-                    binding.tvStatusBackend.text = "Ensuring public key is registered..."
+                    android.util.Log.i("ListeningFragment", "Pre-flight key sync for $userId (overwrite=true)...")
+                    binding.tvStatusBackend.text = "Syncing public key with backend..."
                     val pubKeyPem = cryptoManager.exportPublicKeyPem(userId)
-                    val regResult = apiClient.registerPublicKey(pubKeyPem)
+                    val pubKeyFp = cryptoManager.getPublicKeyFingerprint(userId)
+                    android.util.Log.i("ListeningFragment", "Local Keystore PubKey FP for $userId: $pubKeyFp")
+                    val regResult = apiClient.registerPublicKey(pubKeyPem, overwrite = true)
                     if (regResult.isSuccess || regResult.exceptionOrNull()?.message?.contains("already registered", true) == true) {
                         sessionManager.hasRegisteredKey = true
-                        android.util.Log.i("ListeningFragment", "Public key ready for $userId")
+                        android.util.Log.i("ListeningFragment", "Public key synced for $userId")
                     } else {
-                        android.util.Log.w("ListeningFragment", "Public key registration notice: ${regResult.exceptionOrNull()?.message}")
+                        android.util.Log.w("ListeningFragment", "Public key sync notice: ${regResult.exceptionOrNull()?.message}")
                     }
                 }
 

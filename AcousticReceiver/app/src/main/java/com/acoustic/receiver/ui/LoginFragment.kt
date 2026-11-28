@@ -111,35 +111,36 @@ class LoginFragment : Fragment() {
         val hasLocalKey = cryptoManager.hasKeyPair(userId)
         android.util.Log.i("LoginFragment", "Key registration check for $userId: backendHasKey=$alreadyRegisteredOnBackend, localKeystoreHasKey=$hasLocalKey")
 
-        if (!alreadyRegisteredOnBackend || !sessionManager.hasRegisteredKey) {
-            // Backend does not have our key, or sessionManager does not have it recorded as registered.
-            // Export (or generate if needed) our Keystore ECDSA P-256 public key and upload it to backend.
-            android.util.Log.i("LoginFragment", "Uploading Keystore public key for $userId to backend...")
-            val pubKeyPem = cryptoManager.exportPublicKeyPem(userId)
-            val regResult = apiClient.registerPublicKey(pubKeyPem)
-            if (regResult.isSuccess) {
-                android.util.Log.i("LoginFragment", "Public key successfully registered on backend for $userId")
+        // Always export the current Keystore public key and upload with overwrite=true.
+        // This ensures that even if the app was reinstalled (new Keystore key pair),
+        // Firestore always has the key that matches the device's current private key.
+        android.util.Log.i("LoginFragment", "Syncing Keystore public key for $userId to backend (overwrite=true)...")
+        val pubKeyPem = cryptoManager.exportPublicKeyPem(userId)
+        val pubKeyFp = cryptoManager.getPublicKeyFingerprint(userId)
+        android.util.Log.i("LoginFragment", "Local Keystore PubKey fingerprint for $userId: $pubKeyFp")
+
+        val regResult = apiClient.registerPublicKey(pubKeyPem, overwrite = true)
+        if (regResult.isSuccess) {
+            android.util.Log.i("LoginFragment", "Public key synced to backend for $userId (overwrite=true)")
+            sessionManager.hasRegisteredKey = true
+        } else {
+            val err = regResult.exceptionOrNull()?.message
+            android.util.Log.e("LoginFragment", "Public key sync failed for $userId: $err")
+            if (err?.contains("already registered", ignoreCase = true) == true) {
                 sessionManager.hasRegisteredKey = true
             } else {
-                val err = regResult.exceptionOrNull()?.message
-                android.util.Log.e("LoginFragment", "Public key registration failed for $userId: $err")
-                if (err?.contains("already registered", ignoreCase = true) == true) {
-                    sessionManager.hasRegisteredKey = true
-                } else {
-                    Toast.makeText(
-                        context,
-                        "Key registration: $err",
-                        Toast.LENGTH_LONG
-                    ).show()
-                }
+                Toast.makeText(
+                    context,
+                    "Key sync failed: $err",
+                    Toast.LENGTH_LONG
+                ).show()
             }
-        } else {
-            // Ensure local Keystore has matching key if re-logging on new device
-            if (!hasLocalKey) {
-                android.util.Log.i("LoginFragment", "Generating local Keystore key pair for user $userId")
-                cryptoManager.getOrCreateKeyPair(userId)
-            }
-            sessionManager.hasRegisteredKey = true
+        }
+
+        // Ensure local Keystore has a key pair (generates if missing on this device)
+        if (!hasLocalKey) {
+            android.util.Log.i("LoginFragment", "Generating local Keystore key pair for user $userId")
+            cryptoManager.getOrCreateKeyPair(userId)
         }
 
         setLoading(false)

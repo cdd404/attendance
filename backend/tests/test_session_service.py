@@ -211,8 +211,29 @@ class AttendanceServiceTest(unittest.TestCase):
         self.assertEqual(updated.public_key, self.public_key_pem)
 
     def test_prevent_unauthorized_key_replacement(self):
+        """Registering a *different* key without overwrite=True must raise KeyAlreadyRegistered."""
+        different_key = ec.generate_private_key(ec.SECP256R1()).public_key().public_bytes(
+            serialization.Encoding.PEM,
+            serialization.PublicFormat.SubjectPublicKeyInfo,
+        ).decode("ascii")
         with self.assertRaises(KeyAlreadyRegistered):
-            self.service.register_public_key("1CE24IC002", self.public_key_pem)
+            self.service.register_public_key("1CE24IC002", different_key)
+
+    def test_overwrite_key_replaces_existing(self):
+        """Registering a different key with overwrite=True should succeed."""
+        different_key = ec.generate_private_key(ec.SECP256R1()).public_key().public_bytes(
+            serialization.Encoding.PEM,
+            serialization.PublicFormat.SubjectPublicKeyInfo,
+        ).decode("ascii")
+        self.service.register_public_key("1CE24IC002", different_key, overwrite=True)
+        updated = self.store.get_user("1CE24IC002")
+        self.assertEqual(updated.public_key, different_key)
+
+    def test_idempotent_same_key_registration(self):
+        """Registering the same key (without overwrite) should succeed idempotently."""
+        self.service.register_public_key("1CE24IC002", self.public_key_pem)
+        user = self.store.get_user("1CE24IC002")
+        self.assertEqual(user.public_key, self.public_key_pem)
 
     # --- Session & Demo Nonce Tests ---
 

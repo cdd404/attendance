@@ -17,6 +17,7 @@ from urllib.request import Request, urlopen
 
 from dotenv import load_dotenv
 
+
 from transmitter import TYPE_ATTENDANCE, generate_audio_signal, save_to_wav
 
 load_dotenv(Path(__file__).parent / "backend" / ".env")

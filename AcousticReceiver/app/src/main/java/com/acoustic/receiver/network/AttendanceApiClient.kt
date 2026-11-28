@@ -128,11 +128,19 @@ class AttendanceApiClient(private val sessionManager: SessionManager) {
 
     /**
      * Registers the Android Keystore ECDSA P-256 public key on the backend.
+     * When overwrite is true, replaces any existing key in Firestore so that
+     * a reinstalled app (new Keystore key pair) stays in sync.
      */
-    suspend fun registerPublicKey(publicKeyPem: String): Result<Boolean> = withContext(Dispatchers.IO) {
+    suspend fun registerPublicKey(
+        publicKeyPem: String,
+        overwrite: Boolean = true
+    ): Result<Boolean> = withContext(Dispatchers.IO) {
         val token = sessionManager.authToken ?: return@withContext Result.failure(Exception("Not authenticated"))
         try {
-            val bodyMap = mapOf("public_key_pem" to publicKeyPem)
+            val bodyMap = mapOf(
+                "public_key_pem" to publicKeyPem,
+                "overwrite" to overwrite
+            )
             val requestBody = gson.toJson(bodyMap).toRequestBody(jsonMedia)
             val request = Request.Builder()
                 .url("${getBaseUrl()}/auth/register-key")

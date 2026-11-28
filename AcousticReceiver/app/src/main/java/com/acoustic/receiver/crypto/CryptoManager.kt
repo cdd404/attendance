@@ -12,6 +12,7 @@ import androidx.fragment.app.FragmentActivity
 import java.nio.charset.StandardCharsets
 import java.security.KeyPairGenerator
 import java.security.KeyStore
+import java.security.MessageDigest
 import java.security.PrivateKey
 import java.security.PublicKey
 import java.security.Signature
@@ -147,6 +148,29 @@ class CryptoManager(private val context: Context) {
     }
 
     /**
+     * Computes hexadecimal SHA-256 digest of the canonical challenge.
+     */
+    fun computeChallengeSha256(
+        userId: String,
+        sessionId: String,
+        nonce: String,
+        expiresAtMs: Long
+    ): String {
+        val bytes = formatCanonicalChallenge(userId, sessionId, nonce, expiresAtMs)
+        val md = MessageDigest.getInstance("SHA-256")
+        return md.digest(bytes).joinToString("") { "%02x".format(it) }
+    }
+
+    /**
+     * Computes hexadecimal SHA-256 fingerprint of the user's public key (SubjectPublicKeyInfo DER).
+     */
+    fun getPublicKeyFingerprint(userId: String): String {
+        val pubKey = getPublicKey(userId) ?: return "NO_KEY_FOUND"
+        val md = MessageDigest.getInstance("SHA-256")
+        return md.digest(pubKey.encoded).joinToString("") { "%02x".format(it) }
+    }
+
+    /**
      * Signs the canonical challenge bytes using an authorized Signature instance
      * (or directly with the private key). Returns the ASN.1 DER signature as Base64.
      */
@@ -158,10 +182,26 @@ class CryptoManager(private val context: Context) {
         authorizedSignature: Signature? = null
     ): String {
         val challengeBytes = formatCanonicalChallenge(userId, sessionId, nonce, expiresAtMs)
+        val sha256Hex = MessageDigest.getInstance("SHA-256").digest(challengeBytes).joinToString("") { "%02x".format(it) }
+        val pubKeyFp = getPublicKeyFingerprint(userId)
+
         val sig = authorizedSignature ?: initSignature(userId)
         sig.update(challengeBytes)
         val derBytes = sig.sign()
-        return Base64.encodeToString(derBytes, Base64.NO_WRAP)
+        val sigBase64 = Base64.encodeToString(derBytes, Base64.NO_WRAP)
+
+        Log.i(TAG, "=== [ANDROID ECDSA SIGNING DIAGNOSTICS] ===")
+        Log.i(TAG, "Student ID               : $userId")
+        Log.i(TAG, "Session ID               : $sessionId")
+        Log.i(TAG, "Nonce (${nonce.length} chars)          : $nonce")
+        Log.i(TAG, "ExpiresAtMs              : $expiresAtMs")
+        Log.i(TAG, "Challenge Message Bytes  : ${challengeBytes.size} bytes")
+        Log.i(TAG, "Challenge SHA-256 Digest : $sha256Hex")
+        Log.i(TAG, "Keystore PubKey FP       : $pubKeyFp")
+        Log.i(TAG, "Signature Byte Length    : ${derBytes.size} bytes (ASN.1 DER)")
+        Log.i(TAG, "============================================")
+
+        return sigBase64
     }
 
     /**

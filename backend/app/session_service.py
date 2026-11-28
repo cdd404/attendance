@@ -227,12 +227,14 @@ class AttendanceService:
         token = self.create_token(user)
         return user, token
 
-    def register_public_key(self, user_id: str, public_key_pem: str) -> bool:
+    def register_public_key(self, user_id: str, public_key_pem: str, overwrite: bool = False) -> bool:
         user = self.store.get_user(user_id)
         if not user:
             raise AccountNotFound("User not found")
-        if user.public_key:
-            raise KeyAlreadyRegistered("A cryptographic key pair is already registered for this user")
+        if user.public_key and not overwrite:
+            # If the user is submitting the exact same key, allow it idempotently
+            if user.public_key.strip() != public_key_pem.strip():
+                raise KeyAlreadyRegistered("A cryptographic key pair is already registered for this user")
 
         # Validate that the supplied public key is valid ECDSA P-256 PEM
         try:
@@ -374,10 +376,33 @@ class AttendanceService:
                 raise ValueError("registered key must be ECDSA P-256")
             signature = base64.b64decode(signature_b64, validate=True)
             message = canonical_attendance_message(user_id, session_id, nonce, expires_at_ms)
+            
+            # Diagnostic calculations for troubleshooting
+            sha256_hash = hashlib.sha256(message).hexdigest()
+            pubkey_der = public_key.public_bytes(
+                serialization.Encoding.DER,
+                serialization.PublicFormat.SubjectPublicKeyInfo
+            )
+            pubkey_fp = hashlib.sha256(pubkey_der).hexdigest()
+            print("=== [BACKEND ECDSA VERIFICATION DIAGNOSTICS] ===")
+            print(f"Student ID               : {user_id}")
+            print(f"Session ID               : {session_id}")
+            print(f"Nonce ({len(nonce)} chars)          : {nonce}")
+            print(f"ExpiresAtMs              : {expires_at_ms}")
+            print(f"Challenge Message Bytes  : {len(message)} bytes")
+            print(f"Challenge SHA-256 Digest : {sha256_hash}")
+            print(f"Firestore PubKey FP      : {pubkey_fp}")
+            print(f"Signature Byte Length    : {len(signature)} bytes")
+            print("================================================")
+
             # ECDSA(SHA-256) hashes the canonical message once. Do not pre-hash it.
             public_key.verify(signature, message, ec.ECDSA(hashes.SHA256()))
+            print(f"[Backend Info] Signature verification PASSED for {user_id}")
         except (ValueError, TypeError, binascii.Error, InvalidSignature) as exc:
-            raise InvalidAttendanceSignature("Digital signature is invalid or does not match challenge") from exc
+            diag_summary = f"(Backend SHA256: {sha256_hash[:16]}..., PubKeyFP: {pubkey_fp[:16]}...)" if 'sha256_hash' in locals() else ""
+            err_msg = f"Digital signature is invalid or does not match challenge {diag_summary}".strip()
+            print(f"[Backend Error] Verification FAILED for {user_id}: {exc} {diag_summary}")
+            raise InvalidAttendanceSignature(err_msg) from exc
 
         record = AttendanceRecord(
             user_id=user_id,

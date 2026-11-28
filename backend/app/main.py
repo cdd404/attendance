@@ -66,6 +66,7 @@ class LoginRequest(BaseModel):
 
 class RegisterKeyRequest(BaseModel):
     public_key_pem: str = Field(min_length=50, max_length=2048)
+    overwrite: bool = Field(default=False)
 
 
 class StartRequest(BaseModel):
@@ -613,10 +614,10 @@ def register_public_key(
     payload: RegisterKeyRequest,
     user: Annotated[User, Depends(get_current_user)],
 ):
-    print(f"[Backend Info] Registering public key for user: {user.user_id}")
+    print(f"[Backend Info] Registering public key for user: {user.user_id} (overwrite={payload.overwrite})")
     service = get_service()
     try:
-        service.register_public_key(user.user_id, payload.public_key_pem)
+        service.register_public_key(user.user_id, payload.public_key_pem, overwrite=payload.overwrite)
         print(f"[Backend Info] Public key successfully registered in store for user: {user.user_id}")
     except KeyAlreadyRegistered as exc:
         print(f"[Backend Warning] Key already registered for user {user.user_id}: {exc}")
