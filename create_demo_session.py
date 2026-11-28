@@ -136,6 +136,11 @@ def main():
         help="Output WAV path (default: attendance_challenge.wav)",
     )
     parser.add_argument(
+        "--api-url",
+        default=os.getenv("ATTENDANCE_API_URL", "http://127.0.0.1:8000"),
+        help="FastAPI backend base URL (e.g. http://127.0.0.1:8000 or https://your-service.onrender.com)",
+    )
+    parser.add_argument(
         "--repeat",
         type=int,
         default=3,
@@ -148,12 +153,18 @@ def main():
     )
     args = parser.parse_args()
 
-    api_url = os.getenv("ATTENDANCE_API_URL", "http://127.0.0.1:8000")
-    teacher_key = os.getenv("TEACHER_API_KEY", "HFDXxiLwGmp6249Id4Qq3kpqVka5sLUYIXDMXWoKOTE")
+    api_url = args.api_url.rstrip("/")
+    teacher_key = os.getenv("TEACHER_API_KEY", "")
     project_id = os.getenv("FIREBASE_PROJECT_ID", "miniproject-588ba")
     cred_file = os.getenv("GOOGLE_APPLICATION_CREDENTIALS")
     if not cred_file or not os.path.exists(cred_file):
-        cred_file = str(ROOT_DIR / "miniproject-588ba-firebase-adminsdk-fbsvc-da9cb354f6.json")
+        for candidate in [
+            "/etc/secrets/firebase-service-account.json",
+            str(ROOT_DIR / "miniproject-588ba-firebase-adminsdk-fbsvc-da9cb354f6.json"),
+        ]:
+            if os.path.exists(candidate):
+                cred_file = candidate
+                break
 
     session_info = None
 

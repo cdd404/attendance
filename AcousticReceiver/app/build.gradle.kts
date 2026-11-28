@@ -15,6 +15,9 @@ android {
         versionName = "1.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+
+        val backendUrl = (project.findProperty("BACKEND_URL") as String?) ?: "https://acoustic-attendance.onrender.com"
+        buildConfigField("String", "DEFAULT_BASE_URL", "\"$backendUrl\"")
     }
 
     buildTypes {
@@ -38,6 +41,7 @@ android {
 
     buildFeatures {
         viewBinding = true
+        buildConfig = true
     }
 }
 

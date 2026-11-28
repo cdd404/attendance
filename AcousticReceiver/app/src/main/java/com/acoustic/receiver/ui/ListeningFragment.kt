@@ -211,6 +211,20 @@ class ListeningFragment : Fragment() {
         val userId = sessionManager.userId.orEmpty()
         lifecycleScope.launch {
             try {
+                // Ensure device public key is registered on the backend before submitting attendance
+                if (!sessionManager.hasRegisteredKey) {
+                    android.util.Log.i("ListeningFragment", "Pre-flight key registration for $userId...")
+                    binding.tvStatusBackend.text = "Ensuring public key is registered..."
+                    val pubKeyPem = cryptoManager.exportPublicKeyPem(userId)
+                    val regResult = apiClient.registerPublicKey(pubKeyPem)
+                    if (regResult.isSuccess || regResult.exceptionOrNull()?.message?.contains("already registered", true) == true) {
+                        sessionManager.hasRegisteredKey = true
+                        android.util.Log.i("ListeningFragment", "Public key ready for $userId")
+                    } else {
+                        android.util.Log.w("ListeningFragment", "Public key registration notice: ${regResult.exceptionOrNull()?.message}")
+                    }
+                }
+
                 // Construct canonical message and sign using ECDSA P-256 Keystore private key
                 val signatureBase64 = cryptoManager.signChallenge(
                     userId = userId,

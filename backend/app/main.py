@@ -155,9 +155,14 @@ class FirestoreStore:
 
     def update_user_public_key(self, user_id: str, public_key_pem: str) -> bool:
         ref = self.db.collection("users").document(user_id)
-        if not ref.get().exists:
-            return False
-        ref.update({"public_key": public_key_pem})
+        ref.set({"public_key": public_key_pem, "user_id": user_id}, merge=True)
+        # Also sync to legacy students collection if present
+        try:
+            student_ref = self.db.collection("students").document(user_id)
+            if student_ref.get().exists:
+                student_ref.set({"public_key": public_key_pem}, merge=True)
+        except Exception:
+            pass
         return True
 
     def create_session(self, session: AttendanceSession) -> bool:
@@ -423,44 +428,96 @@ def seed_default_users(store: AttendanceStore) -> None:
             print(f"[Backend Warning] Firestore/Auth sync note: {exc}")
 
 
-def _resolve_firebase_cred_path() -> str | None:
+FIREBASE_INIT_STATUS: dict = {
+    "firestore_connected": False,
+    "store_type": "uninitialized",
+    "project_id": None,
+    "cred_source": None,
+    "error": None,
+}
+
+
+def _resolve_firebase_credentials() -> tuple[credentials.Certificate | None, str | None]:
+    """Resolves Firebase credentials from raw JSON environment variables or secret file paths."""
+    import json
+    from firebase_admin import credentials
+
+    # 1. Check raw JSON string in environment variables (convenient for Render)
+    for env_var in ["FIREBASE_SERVICE_ACCOUNT_JSON", "FIREBASE_CREDENTIALS_JSON", "GOOGLE_CREDENTIALS_JSON"]:
+        val = os.environ.get(env_var, "").strip()
+        if val.startswith("{") and val.endswith("}"):
+            try:
+                data = json.loads(val)
+                print(f"[Backend Info] Loaded Firebase credentials from environment variable ${env_var}")
+                return credentials.Certificate(data), f"env:${env_var}"
+            except Exception as e:
+                print(f"[Backend Error] Failed to parse JSON from ${env_var}: {e}")
+
+    # 2. Check candidate credential file paths
     candidates = [
-        os.environ.get("GOOGLE_APPLICATION_CREDENTIALS"),
-        "miniproject-588ba-firebase-adminsdk-fbsvc-da9cb354f6.json",
-        os.path.join(os.path.dirname(__file__), "..", "..", "miniproject-588ba-firebase-adminsdk-fbsvc-da9cb354f6.json"),
-        os.path.join(os.path.dirname(__file__), "..", "miniproject-588ba-firebase-adminsdk-fbsvc-da9cb354f6.json"),
-        r"C:\Users\HP\Documents\Codex\attendance\miniproject-588ba-firebase-adminsdk-fbsvc-da9cb354f6.json",
+        (os.environ.get("GOOGLE_APPLICATION_CREDENTIALS"), "GOOGLE_APPLICATION_CREDENTIALS"),
+        ("/etc/secrets/firebase-service-account.json", "Render Secret File: /etc/secrets/firebase-service-account.json"),
+        ("/etc/secrets/serviceAccount.json", "Render Secret File: /etc/secrets/serviceAccount.json"),
+        ("/etc/secrets/miniproject-588ba-firebase-adminsdk-fbsvc-da9cb354f6.json", "Render Secret File"),
+        ("miniproject-588ba-firebase-adminsdk-fbsvc-da9cb354f6.json", "Local repo file"),
+        (os.path.join(os.path.dirname(__file__), "..", "..", "miniproject-588ba-firebase-adminsdk-fbsvc-da9cb354f6.json"), "Relative root file"),
+        (os.path.join(os.path.dirname(__file__), "..", "miniproject-588ba-firebase-adminsdk-fbsvc-da9cb354f6.json"), "Relative backend file"),
+        (r"C:\Users\HP\Documents\Codex\attendance\miniproject-588ba-firebase-adminsdk-fbsvc-da9cb354f6.json", "Windows local path"),
     ]
-    for c in candidates:
+    for c, desc in candidates:
         if c and os.path.exists(c):
-            return os.path.abspath(c)
-    return None
+            try:
+                cert = credentials.Certificate(os.path.abspath(c))
+                print(f"[Backend Info] Loaded Firebase credentials from {desc} ({c})")
+                return cert, desc
+            except Exception as e:
+                print(f"[Backend Error] Failed to load credentials from {c}: {e}")
+
+    return None, None
 
 
 def _init_store() -> AttendanceStore:
-    # Try Firebase initialization if environment is configured
+    global FIREBASE_INIT_STATUS
     project_id = os.environ.get("FIREBASE_PROJECT_ID", "miniproject-588ba")
-    cred_file = _resolve_firebase_cred_path()
-    if cred_file or project_id:
+    FIREBASE_INIT_STATUS["project_id"] = project_id
+
+    cert, cred_source = _resolve_firebase_credentials()
+    if cert:
         try:
             import firebase_admin
-            from firebase_admin import credentials, firestore
+            from firebase_admin import firestore
 
             if not firebase_admin._apps:
-                if cred_file and os.path.exists(cred_file):
-                    cred = credentials.Certificate(cred_file)
-                    firebase_admin.initialize_app(cred, {"projectId": project_id})
-                    print(f"[Backend Info] Connected to Firebase using credentials: {cred_file}")
-                else:
-                    firebase_admin.initialize_app(options={"projectId": project_id})
-                    print(f"[Backend Info] Connected to Firebase with project ID: {project_id}")
+                firebase_admin.initialize_app(cert, {"projectId": project_id})
+                print(f"[Backend Info] Connected to Firebase app using {cred_source} (project: {project_id})")
             db = firestore.client()
+            # Verify Firestore connectivity with a small probe
+            _ = list(db.collection("attendance_sessions").limit(1).get())
             store = FirestoreStore(db)
             seed_default_users(store)
+            FIREBASE_INIT_STATUS["firestore_connected"] = True
+            FIREBASE_INIT_STATUS["store_type"] = "FirestoreStore"
+            FIREBASE_INIT_STATUS["cred_source"] = cred_source
+            FIREBASE_INIT_STATUS["error"] = None
+            print(f"[Backend Info] Firestore verified successfully! Active store: FirestoreStore")
             return store
         except Exception as exc:
-            print(f"[Backend Warning] Could not connect to Firestore ({exc}). Using in-memory store.")
+            err_msg = f"Firebase initialization failed: {exc}"
+            print(f"[Backend Error] {err_msg}")
+            FIREBASE_INIT_STATUS["error"] = err_msg
+    else:
+        err_msg = "No Firebase service account credentials found (checked env vars and /etc/secrets/)"
+        print(f"[Backend Warning] {err_msg}")
+        FIREBASE_INIT_STATUS["error"] = err_msg
 
+    # Check if Firestore is strictly required
+    require_firestore = os.environ.get("REQUIRE_FIRESTORE", "false").lower() == "true"
+    if require_firestore:
+        raise RuntimeError(f"Firestore connection required, but failed: {FIREBASE_INIT_STATUS['error']}")
+
+    print("[Backend Warning] Using InMemoryStore (non-persistent fallback).")
+    FIREBASE_INIT_STATUS["store_type"] = "InMemoryStore"
+    FIREBASE_INIT_STATUS["firestore_connected"] = False
     store = InMemoryStore()
     seed_default_users(store)
     return store
@@ -504,6 +561,25 @@ def get_current_user(
     return user
 
 
+# --- Health Check Endpoint (Render & Monitoring) ---
+
+@app.get("/health", tags=["Monitoring"])
+def health_check():
+    """Confirms service is running and reports persistent database connectivity."""
+    service = get_service()
+    is_firestore = isinstance(service.store, FirestoreStore)
+    return {
+        "status": "healthy",
+        "service": "Acoustic Attendance API",
+        "version": "1.0.0",
+        "database": "firestore" if is_firestore else "in-memory (non-persistent)",
+        "firestore_connected": is_firestore,
+        "firebase_project": FIREBASE_INIT_STATUS.get("project_id"),
+        "cred_source": FIREBASE_INIT_STATUS.get("cred_source"),
+        "init_error": FIREBASE_INIT_STATUS.get("error"),
+    }
+
+
 # --- Authentication Endpoints ---
 
 @app.post("/auth/login")
@@ -537,14 +613,19 @@ def register_public_key(
     payload: RegisterKeyRequest,
     user: Annotated[User, Depends(get_current_user)],
 ):
+    print(f"[Backend Info] Registering public key for user: {user.user_id}")
     service = get_service()
     try:
         service.register_public_key(user.user_id, payload.public_key_pem)
+        print(f"[Backend Info] Public key successfully registered in store for user: {user.user_id}")
     except KeyAlreadyRegistered as exc:
+        print(f"[Backend Warning] Key already registered for user {user.user_id}: {exc}")
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
     except ValueError as exc:
+        print(f"[Backend Error] Invalid public key from user {user.user_id}: {exc}")
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
     except AccountNotFound as exc:
+        print(f"[Backend Error] User {user.user_id} not found during key registration")
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
 
     return {"registered": True, "user_id": user.user_id, "message": "ECDSA P-256 public key registered successfully"}
@@ -656,8 +737,10 @@ def verify_attendance(
     payload: VerifyRequest,
     current_user: Annotated[User, Depends(get_current_user)],
 ):
+    print(f"[Backend Info] Verifying attendance for user: {payload.user_id}, session: {payload.session_id}")
     # Ensure authenticated user ID matches the payload user ID
     if current_user.user_id != payload.user_id:
+        print(f"[Backend Security] User {current_user.user_id} attempted to verify for {payload.user_id}")
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Cannot mark attendance for another user ID",
@@ -672,15 +755,21 @@ def verify_attendance(
             expires_at_ms=payload.expires_at_ms,
             signature_b64=payload.signature,
         )
+        print(f"[Backend Info] Attendance successfully verified for user {payload.user_id}")
     except SessionNotFound as exc:
+        print(f"[Backend Warning] Session {payload.session_id} not found: {exc}")
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
     except UserKeyNotFound as exc:
+        print(f"[Backend Warning] Public key lookup failed: User {payload.user_id} has no registered public key")
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
     except DuplicateAttendance as exc:
+        print(f"[Backend Warning] Duplicate attendance rejected for {payload.user_id}")
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
     except SessionExpired as exc:
+        print(f"[Backend Warning] Session {payload.session_id} is expired: {exc}")
         raise HTTPException(status_code=status.HTTP_410_GONE, detail=str(exc)) from exc
     except (InvalidChallenge, InvalidAttendanceSignature) as exc:
+        print(f"[Backend Warning] Invalid challenge or signature for {payload.user_id}: {exc}")
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(exc)) from exc
 
     return {
@@ -691,3 +780,10 @@ def verify_attendance(
         "verification_status": record.verification_status,
         "timestamp": record.timestamp.isoformat(),
     }
+
+
+if __name__ == "__main__":
+    import uvicorn
+    port = int(os.environ.get("PORT", "8000"))
+    uvicorn.run("app.main:app", host="0.0.0.0", port=port, reload=False)
+

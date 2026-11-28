@@ -19,8 +19,8 @@ class SessionManager(context: Context) {
         private const val KEY_HAS_KEY = "has_registered_key"
         private const val KEY_BASE_URL = "base_url"
 
-        // Default to localhost for emulator (10.0.2.2:8000), configurable in settings/login
-        const val DEFAULT_BASE_URL = "http://192.168.0.115:8000"
+        // Production default (Render HTTPS), configurable via gradle property or in-app login UI
+        val DEFAULT_BASE_URL: String = com.acoustic.receiver.BuildConfig.DEFAULT_BASE_URL
     }
 
     private val prefs: SharedPreferences =

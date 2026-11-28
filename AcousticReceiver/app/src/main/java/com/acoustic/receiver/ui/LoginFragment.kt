@@ -108,20 +108,38 @@ class LoginFragment : Fragment() {
     }
 
     private suspend fun handleAutomaticKeyRegistration(userId: String, alreadyRegisteredOnBackend: Boolean) {
-        if (!alreadyRegisteredOnBackend && !cryptoManager.hasKeyPair(userId)) {
-            // Generate ECDSA P-256 in Android Keystore
+        val hasLocalKey = cryptoManager.hasKeyPair(userId)
+        android.util.Log.i("LoginFragment", "Key registration check for $userId: backendHasKey=$alreadyRegisteredOnBackend, localKeystoreHasKey=$hasLocalKey")
+
+        if (!alreadyRegisteredOnBackend || !sessionManager.hasRegisteredKey) {
+            // Backend does not have our key, or sessionManager does not have it recorded as registered.
+            // Export (or generate if needed) our Keystore ECDSA P-256 public key and upload it to backend.
+            android.util.Log.i("LoginFragment", "Uploading Keystore public key for $userId to backend...")
             val pubKeyPem = cryptoManager.exportPublicKeyPem(userId)
             val regResult = apiClient.registerPublicKey(pubKeyPem)
-            if (regResult.isFailure) {
-                Toast.makeText(
-                    context,
-                    "Key auto-registration notice: ${regResult.exceptionOrNull()?.message}",
-                    Toast.LENGTH_SHORT
-                ).show()
+            if (regResult.isSuccess) {
+                android.util.Log.i("LoginFragment", "Public key successfully registered on backend for $userId")
+                sessionManager.hasRegisteredKey = true
+            } else {
+                val err = regResult.exceptionOrNull()?.message
+                android.util.Log.e("LoginFragment", "Public key registration failed for $userId: $err")
+                if (err?.contains("already registered", ignoreCase = true) == true) {
+                    sessionManager.hasRegisteredKey = true
+                } else {
+                    Toast.makeText(
+                        context,
+                        "Key registration: $err",
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
             }
-        } else if (!cryptoManager.hasKeyPair(userId)) {
+        } else {
             // Ensure local Keystore has matching key if re-logging on new device
-            cryptoManager.getOrCreateKeyPair(userId)
+            if (!hasLocalKey) {
+                android.util.Log.i("LoginFragment", "Generating local Keystore key pair for user $userId")
+                cryptoManager.getOrCreateKeyPair(userId)
+            }
+            sessionManager.hasRegisteredKey = true
         }
 
         setLoading(false)

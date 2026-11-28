@@ -64,7 +64,12 @@ class UserDashboardFragment : Fragment() {
         binding.tvDepartmentBadge.text = sessionManager.department ?: "All"
 
         val hasKey = cryptoManager.hasKeyPair(sessionManager.userId.orEmpty())
-        binding.tvKeystoreStatus.text = if (hasKey) "Keystore: Bound ✓" else "Keystore: Pending registration"
+        val hasBackend = sessionManager.hasRegisteredKey
+        binding.tvKeystoreStatus.text = when {
+            hasKey && hasBackend -> "Keystore: Bound & Registered ✓"
+            hasKey -> "Keystore: Bound (Syncing...)"
+            else -> "Keystore: Pending setup"
+        }
 
         // Tailor heading according to role: periods for students, work shifts for employees/workers
         if (role == "EMPLOYEE" || role == "WORKER") {
@@ -110,6 +115,21 @@ class UserDashboardFragment : Fragment() {
         currentBinding.tvEmptySchedule.visibility = View.GONE
 
         viewLifecycleOwner.lifecycleScope.launch {
+            // Auto-heal / sync public key to backend if not yet registered
+            val userId = sessionManager.userId.orEmpty()
+            if (userId.isNotEmpty() && !sessionManager.hasRegisteredKey) {
+                android.util.Log.i("UserDashboardFragment", "Auto-syncing public key for user $userId to backend...")
+                val pubKeyPem = cryptoManager.exportPublicKeyPem(userId)
+                val regRes = apiClient.registerPublicKey(pubKeyPem)
+                if (regRes.isSuccess || regRes.exceptionOrNull()?.message?.contains("already registered", true) == true) {
+                    sessionManager.hasRegisteredKey = true
+                    _binding?.tvKeystoreStatus?.text = "Keystore: Bound & Registered ✓"
+                    android.util.Log.i("UserDashboardFragment", "Public key auto-synced successfully for user $userId")
+                } else {
+                    android.util.Log.w("UserDashboardFragment", "Public key auto-sync failed: ${regRes.exceptionOrNull()?.message}")
+                }
+            }
+
             val result = apiClient.getSchedule()
             val b = _binding ?: return@launch
             b.swipeRefresh.isRefreshing = false

@@ -89,6 +89,11 @@ def main() -> int:
         help="Challenge lifetime in seconds (15–3600; default: 1800)",
     )
     parser.add_argument(
+        "--api-url",
+        default=os.getenv("ATTENDANCE_API_URL", "http://127.0.0.1:8000"),
+        help="FastAPI backend base URL (e.g. http://127.0.0.1:8000 or https://your-service.onrender.com)",
+    )
+    parser.add_argument(
         "--repeat",
         type=int,
         default=2,
@@ -99,10 +104,10 @@ def main() -> int:
     if args.demo and not args.title:
         args.title = "Algorithms & Networks (Demo Session)"
 
-    api_url = os.getenv("ATTENDANCE_API_URL", "http://127.0.0.1:8000")
+    api_url = args.api_url.rstrip("/")
     teacher_key = os.getenv("TEACHER_API_KEY", "")
     if not teacher_key:
-        parser.error("TEACHER_API_KEY is missing; set it in backend/.env")
+        parser.error("TEACHER_API_KEY is missing; set it in environment or backend/.env")
 
     try:
         session = create_session_payload(args.class_id, args.ttl_seconds, args.title)

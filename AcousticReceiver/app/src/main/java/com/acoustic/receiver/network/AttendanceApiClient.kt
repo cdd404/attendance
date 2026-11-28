@@ -143,11 +143,13 @@ class AttendanceApiClient(private val sessionManager: SessionManager) {
             val response = okHttpClient.newCall(request).execute()
             val responseText = response.body?.string().orEmpty()
 
-            if (response.isSuccessful) {
+            if (response.isSuccessful || response.code == 409) {
                 sessionManager.hasRegisteredKey = true
+                android.util.Log.i("AttendanceApiClient", "Public key registered successfully (status=${response.code})")
                 Result.success(true)
             } else {
                 val err = parseError(responseText, response.code)
+                android.util.Log.e("AttendanceApiClient", "Public key registration failed (status=${response.code}): $err")
                 Result.failure(Exception(err))
             }
         } catch (e: Exception) {
