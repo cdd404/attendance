@@ -1,0 +1,58 @@
+# ============================================================
+# Acoustic Attendance – .gitignore
+# ============================================================
+
+# ------ Secrets & Credentials --------------------------------
+.env
+.env.*
+!.env.example
+*firebase-adminsdk*.json
+*service-account*.json
+serviceAccount*.json
+# NOTE: AcousticReceiver/app/google-services.json is SAFE to commit
+#       (public project config only – no private keys)
+
+# ------ Generated / Binary Audio ----------------------------
+*.wav
+
+# ------ Python ----------------------------------------------
+.venv/
+venv/
+env/
+__pycache__/
+*.py[cod]
+*.pyo
+*.egg-info/
+dist/
+.pytest_cache/
+*.log
+*.tmp
+
+# ------ Android / Gradle ------------------------------------
+.gradle/
+**/build/
+local.properties
+*.apk
+*.aab
+*.ap_
+captures/
+
+# ------ Gradle work/cache directories ----------------------
+AcousticReceiver/work/
+work/
+gradle-home/
+caches/
+
+# ------ IDE / Editor ----------------------------------------
+.idea/
+*.iml
+*.iws
+*.ipr
+.vscode/
+*.suo
+*.user
+
+# ------ OS --------------------------------------------------
+.DS_Store
+Thumbs.db
+desktop.ini

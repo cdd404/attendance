@@ -1,0 +1,79 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Acoustic Receiver</string>
+    <string name="appbar_scrolling_view_behavior" translatable="false">com.google.android.material.appbar.AppBarLayout$ScrollingViewBehavior</string>
+
+    <!-- Navigation -->
+    <string name="nav_dashboard">Dashboard</string>
+    <string name="nav_spectrum">Spectrum</string>
+    <string name="nav_decode">Decode</string>
+    <string name="nav_diagnostics">Diagnostics</string>
+
+    <!-- Dashboard - Status -->
+    <string name="label_receiver_status">RECEIVER STATUS</string>
+    <string name="label_sample_rate">Sample Rate:</string>
+    <string name="label_freq0">Freq (Binary 0):</string>
+    <string name="label_freq1">Freq (Binary 1):</string>
+    <string name="label_signal_strength">Signal Strength</string>
+
+    <!-- Dashboard - Status values -->
+    <string name="status_idle">IDLE</string>
+    <string name="status_listening">LISTENING</string>
+    <string name="status_processing">PROCESSING</string>
+    <string name="permission_granted">Microphone: GRANTED ✓</string>
+    <string name="permission_denied">Microphone: DENIED ✗</string>
+    <string name="permission_unknown">Microphone: NOT REQUESTED</string>
+    <string name="permission_granted_msg">Microphone permission granted. You can now start listening.</string>
+    <string name="permission_denied_msg">Microphone permission denied. The application cannot receive acoustic signals.</string>
+    <string name="permission_rationale_title">Microphone Required</string>
+    <string name="permission_rationale_message">This application requires microphone access to receive acoustic signals. Please grant the permission to continue.</string>
+    <string name="ok">OK</string>
+    <string name="cancel">Cancel</string>
+
+    <!-- Dashboard - Controls -->
+    <string name="btn_start_listening">Start Listening</string>
+    <string name="btn_stop_listening">Stop Listening</string>
+    <string name="btn_clear">Clear Results</string>
+    <string name="label_listening_indicator">Listening&#8230;</string>
+
+    <!-- Dashboard - Last Message -->
+    <string name="label_last_message">LAST RECEIVED MESSAGE</string>
+    <string name="no_message_yet">— No message received —</string>
+    <string name="placeholder_no_message">No message received yet</string>
+    <string name="placeholder_timestamp">--:--:--</string>
+
+    <!-- Spectrum -->
+    <string name="label_live_spectrum">LIVE FREQUENCY SPECTRUM</string>
+    <string name="label_freq0_hz">18500 Hz:</string>
+    <string name="label_freq1_hz">19200 Hz:</string>
+    <string name="label_dominant_freq">Dominant Frequency: --</string>
+    <string name="label_bit_timing">BIT TIMING &amp; SYNCHRONIZATION</string>
+    <string name="label_sync_status">Sync Status: --</string>
+    <string name="placeholder_bit_buffer">Waiting for signal…</string>
+
+    <!-- Decode -->
+    <string name="label_decode_state">WAITING FOR SIGNAL</string>
+    <string name="label_preamble">Preamble:</string>
+    <string name="label_sync_word">Sync Word:</string>
+    <string name="label_header">Header:</string>
+    <string name="label_crc">CRC:</string>
+    <string name="label_decoded_message">DECODED MESSAGE</string>
+    <string name="label_payload_length">Payload Length: --</string>
+    <string name="label_bit_count">Bit Count: --</string>
+    <string name="label_crc_result">CRC Result: --</string>
+    <string name="label_reception_time">Reception Time: --</string>
+    <string name="placeholder_decoded_message">Awaiting data&#8230;</string>
+    <string name="crc_valid">✓ VALID</string>
+    <string name="crc_invalid">✗ INVALID</string>
+
+    <!-- Diagnostics -->
+    <string name="label_diagnostic_tests">DIAGNOSTIC TESTS</string>
+    <string name="btn_test_freq0">Test 18500 Hz Detection</string>
+    <string name="btn_test_freq1">Test 19200 Hz Detection</string>
+    <string name="btn_test_alternating">Test Alternating Bits</string>
+    <string name="btn_test_packet">Test Packet Reception</string>
+    <string name="btn_test_attendance">Test Attendance Message</string>
+    <string name="label_test_results">TEST RESULTS</string>
+    <string name="placeholder_test_result">Run a test to see results here.</string>
+    <string name="placeholder_test_note">Note: Tests inject synthetic data into the signal pipeline.</string>
+</resources>
